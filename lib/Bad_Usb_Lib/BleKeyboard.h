@@ -36,8 +36,8 @@ private:
     BLEAdvertising *advertising;
     NimBLEConnInfo *activeConnection = nullptr;
     NimBLEServer *pServer;
-    KeyReport _keyReport;
-    MediaKeyReport _mediaKeyReport;
+    KeyReport _keyReport{};
+    MediaKeyReport _mediaKeyReport{};
     String deviceName;
     String deviceManufacturer;
     uint8_t batteryLevel;

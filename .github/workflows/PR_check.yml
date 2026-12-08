@@ -26,6 +26,7 @@ on:
 
 jobs:
   compile_sketch:
+    if: ${{ github.repository == 'BruceDevices/firmware' }}
     name: Build ${{ matrix.board.name }}
     runs-on: ubuntu-latest
     strategy:

@@ -1,5 +1,6 @@
 #include "display.h"
 #include "hal/power/gauge.h"
+#include "hal/inputs/buttons.h"
 #include "core/wifi/webInterface.h" // for server
 #include "core/wifi/wg.h"           //for isConnectedWireguard to print wireguard lock
 #include "mykeyboard.h"
@@ -8,11 +9,14 @@
 #include <JPEGDecoder.h>
 #include <interface.h> //for charging ischarging to print charging indicator
 #include <memory>
+#include <new>
+#include <carousel_motion.h>
 
 #define MAX_MENU_SIZE (int)(tftHeight / 25)
 
 uint8_t mainMenuGridColumns = 0;
 bool (*gridPageTapHandler)(int x, int y, int currentIndex, int &newIndex) = nullptr;
+bool (*carouselSlideHandler)(void *previous, void *next, int direction) = nullptr;
 
 #if defined(HAS_TOUCH)
 static bool s_pageUpVisible = false, s_pageDownVisible = false;
@@ -583,6 +587,13 @@ int loopOptions(
         index = firstEnabled;
     }
 
+    bool instantCarousel = false;
+    if (menuType == MENU_TYPE_MAIN && bruceConfig.mainMenuStyle == MAIN_MENU_CAROUSEL && options.size() <= 32) {
+        uint32_t enabled = 0;
+        for (size_t i = 0; i < options.size(); ++i) if (options[i].enabled) enabled |= uint32_t{1} << i;
+        instantCarousel = hal_buttons_carousel_begin(options.size(), index, enabled);
+    }
+    int eagerSelection = -1;
     Opt_Coord coord;
     bool redraw = true;
     bool exit = false;
@@ -612,6 +623,8 @@ int loopOptions(
     }
     if (index >= options.size()) index = 0;
     bool firstRender = true;
+    int carouselDirection = 0;
+    int lastRenderedIndex = -1;
     unsigned long menuOpenTs =
         0; // timestamp when this menu was first rendered (per-invocation, not shared across nested menus)
 #if defined(HAS_TOUCH)
@@ -625,6 +638,22 @@ int loopOptions(
     while (1) {
         // Check for shutdown before drawing menu to avoid drawing a black bar on the screen
         if (exit) break;
+        if (instantCarousel) {
+            const auto event = hal_buttons_carousel_take();
+            if (event.action != carousel_input::Action::None && event.index >= 0 &&
+                event.index < static_cast<int>(options.size()) && options[event.index].enabled) {
+                const int from = index;
+                index = event.index;
+                // Coalesced rapid taps jump to the newest target instead of queuing
+                // stale slides. Only a true adjacent step receives the 87px compositor.
+                carouselDirection = event.action == carousel_input::Action::Navigate && event.direction != 0 &&
+                    findNextEnabled(from, event.direction) == index ? event.direction : 0;
+                // showGif yielded to this event even when coalesced taps or Back
+                // restored the same index. Resume its hover instead of freezing idle FX.
+                redraw = true;
+                if (event.action == carousel_input::Action::Select) eagerSelection = index;
+            }
+        }
         if (menuType == MENU_TYPE_MAIN) {
             checkReboot();
             if (devModeCounter >= 5 && !bruceConfig.devMode) {
@@ -637,7 +666,7 @@ int loopOptions(
             }
         }
 
-        if (redraw) {
+        if (redraw && eagerSelection < 0) {
             menuOptionType = menuType; // updates menutype to the remote controller
             menuOptionLabel = subText;
             // update the hovered
@@ -645,6 +674,21 @@ int loopOptions(
             options[index].hovered = true;
 
             bool renderedByLambda = false;
+#if !defined(LITE_VERSION)
+            if (menuType == MENU_TYPE_MAIN && bruceConfig.mainMenuStyle == MAIN_MENU_CAROUSEL &&
+                lastRenderedIndex >= 0 && lastRenderedIndex != index && carouselDirection != 0 &&
+                carouselSlideHandler) {
+                carouselSlideHandler(options[lastRenderedIndex].hoverPointer, options[index].hoverPointer, carouselDirection);
+            }
+#endif
+            carouselDirection = 0;
+            lastRenderedIndex = index;
+            if (instantCarousel && hal_buttons_carousel_pending()) {
+                if (firstRender) menuOpenTs = millis();
+                firstRender = false;
+                redraw = false;
+                continue; // a new direction must not pay another hover/GIF/status-bar repaint
+            }
             if (options[index].hover)
                 renderedByLambda = options[index].hover(options[index].hoverPointer, true);
 
@@ -666,6 +710,7 @@ int loopOptions(
             firstRender = false;
             redraw = false;
         }
+        if (instantCarousel && hal_buttons_carousel_pending()) continue;
 
 #if defined(HAS_TOUCH)
         // Tap the "[ x ]" close button to fire EscPress, same as the top-left zone used to.
@@ -802,6 +847,7 @@ int loopOptions(
                 int prevEnabled = findNextEnabled(index, -1);
                 if (prevEnabled < 0) break;
                 index = prevEnabled;
+                carouselDirection = -1;
                 rotarySteps--;
                 redraw = true;
             }
@@ -810,6 +856,7 @@ int loopOptions(
                 if (nextEnabled < 0) break;
                 if (!bruceConfig.devMode && nextEnabled <= index) devModeCounter++;
                 index = nextEnabled;
+                carouselDirection = 1;
                 rotarySteps++;
                 redraw = true;
             }
@@ -826,7 +873,7 @@ int loopOptions(
 #ifdef HAS_KEYBOARD
                 check(PrevPress);
                 int prevEnabled = findNextEnabled(index, -1);
-                if (prevEnabled >= 0) index = prevEnabled;
+                if (prevEnabled >= 0) { index = prevEnabled; carouselDirection = -1; }
                 redraw = true;
 #else
                 long _tmp = millis();
@@ -857,7 +904,7 @@ int loopOptions(
                 } else {
                     check(PrevPress);
                     int prevEnabled = findNextEnabled(index, -1);
-                    if (prevEnabled >= 0) index = prevEnabled;
+                    if (prevEnabled >= 0) { index = prevEnabled; carouselDirection = -1; }
                     redraw = true;
                 }
 #endif
@@ -866,12 +913,18 @@ int loopOptions(
             if (check(NextPress) || check(DownPress)) {
                 int nextEnabled = findNextEnabled(index, +1);
                 if (nextEnabled >= 0) {
+                    carouselDirection = 1;
                     if (!bruceConfig.devMode && nextEnabled <= index) devModeCounter++;
                     index = nextEnabled;
                 }
                 redraw = true;
             }
-            vTaskDelay(10 / portTICK_PERIOD_MS);
+            if (!instantCarousel) vTaskDelay(10 / portTICK_PERIOD_MS);
+        }
+        if (instantCarousel) {
+            hal_buttons_carousel_sync(index);
+            if (hal_buttons_carousel_pending()) continue;
+            if (eagerSelection < 0 && !redraw) vTaskDelay(1);
         }
 
         /* Select and run function
@@ -881,8 +934,9 @@ int loopOptions(
         // Allow a short grace period for the user to release the button first.
         static const unsigned long MENU_SELECT_IGNORE_MS = 600; // ms to ignore SEL after menu opens
 
-        if (forceMenuOption >= 0 || (millis() - menuOpenTs > MENU_SELECT_IGNORE_MS && check(SelPress))) {
-            uint16_t chosen = index;
+        if (forceMenuOption >= 0 || eagerSelection >= 0 ||
+            (millis() - menuOpenTs > MENU_SELECT_IGNORE_MS && check(SelPress))) {
+            uint16_t chosen = eagerSelection >= 0 ? eagerSelection : index;
             if (forceMenuOption >= 0) {
                 chosen = forceMenuOption;
                 forceMenuOption = -1; // reset SerialCommand navigation option
@@ -890,6 +944,10 @@ int loopOptions(
             }
             if (chosen >= options.size() || !options[chosen].enabled) continue;
             Serial.println("Selected: " + String(options[chosen].label));
+            if (instantCarousel) hal_buttons_carousel_end(); // before any nested submenu can consume input
+#if !defined(LITE_VERSION)
+            if (menuType == MENU_TYPE_MAIN) releaseThemeSlideFrame();
+#endif
             options[chosen].operation();
             break;
         }
@@ -898,6 +956,7 @@ int loopOptions(
         if (interpreter_state > 0 && !interpreter) { break; }
     }
 
+    if (instantCarousel) hal_buttons_carousel_end();
     RotaryNetSteps = 0; // reset rotary steps to avoid unexpected jumps in the next menu
     touchZoneOutsideFooterEnabled = prevTouchZoneOutsideFooterEnabled;
     return index;
@@ -1803,41 +1862,105 @@ bool showJpeg(const uint8_t *data_array, size_t data_size, int x, int y, bool ce
 //  https://github.com/bitbank2/AnimatedGIF/blob/master/examples/best_practices_example/best_practices_example.ino
 // ####################################################################################################
 
-Gif::Gif() : gifPosition(0, 0) {}
+namespace {
+struct ThemeFrame {
+    uint16_t *pixels = nullptr;
+    int width = 0;
+    int height = 0;
+    String path;
+    FS *fs = nullptr;
+    ~ThemeFrame() { clear(); }
+    void clear() {
+        free(pixels);
+        pixels = nullptr;
+        width = height = 0;
+        path = "";
+        fs = nullptr;
+    }
+    bool allocate(int w, int h) {
+        if (pixels && width == w && height == h) {
+            memset(pixels, 0, static_cast<size_t>(w) * h * sizeof(uint16_t));
+            path = "";
+            fs = nullptr;
+            return true;
+        }
+        clear();
+        if (w <= 0 || h <= 0 || w > 320 || h > 240) return false;
+        const size_t bytes = static_cast<size_t>(w) * h * sizeof(uint16_t);
+        pixels = static_cast<uint16_t *>(psramFound() ? ps_malloc(bytes) : malloc(bytes));
+        if (!pixels) return false;
+        memset(pixels, 0, bytes);
+        width = w;
+        height = h;
+        return true;
+    }
+};
+ThemeFrame themeSlideFrame;
+ThemeFrame *gifCaptureTarget = nullptr;
+bool gifCaptureOnly = false;
+std::unique_ptr<Gif> themeMenuDecoder;
+// Allocate the second raster/decoder on cold menu entry, not on every step.
+// Navigation swaps this fixed pair; storage open/close may still allocate in FS.
+ThemeFrame themeIncomingFrame;
+std::unique_ptr<Gif> themeIncomingDecoder;
+uint32_t themeMenuFrameNumber = 0;
+uint32_t themeMenuNextFrameAt = 0;
+int themeMenuFrameDelay = 50;
+ThemeFrame themeBackdropFrame, themeComposedFrame;
+std::unique_ptr<Gif> themeBackdropDecoder;
+uint32_t themeBackdropNextFrameAt = 0;
+int themeBackdropFrameDelay = 50;
+}
+
+void releaseThemeSlideFrame() {
+    themeMenuDecoder.reset();
+    themeIncomingDecoder.reset();
+    themeSlideFrame.clear();
+    themeIncomingFrame.clear();
+    themeMenuFrameNumber = 0;
+    themeMenuNextFrameAt = 0;
+    themeBackdropDecoder.reset();
+    themeBackdropFrame.clear();
+    themeComposedFrame.clear();
+    themeBackdropNextFrameAt = 0;
+}
+
+Gif::Gif() : gif(new (std::nothrow) AnimatedGIF()), gifPosition(0, 0) {
+    if (gif) gif->begin(BIG_ENDIAN_PIXELS);
+}
 
 Gif::~Gif() {
-    if (gif != nullptr) {
-        gif->close();
-        delete gif;
-        gif = nullptr;
-    }
+    close();
+    delete gif;
+}
+
+void Gif::close() {
+    if (!gif) return;
+    gif->close();
+    // AnimatedGIF::close() does not clear its callback/handle. Reset before reuse
+    // so failed/repeated opens and destruction cannot close a stale handle twice.
+    gif->begin(BIG_ENDIAN_PIXELS);
 }
 
 FS *Gif::GifFs = NULL;
+Gif *Gif::openingGif = nullptr;
 
 void *Gif::openFile(const char *fname, int32_t *pSize) {
-    File GifFile;
-
-    if (GifFs != NULL) {
-        GifFile = GifFs->open(fname);
-    } else {
-        if (SD.exists(fname)) GifFile = SD.open(fname);
-        else if (LittleFS.exists(fname)) GifFile = LittleFS.open(fname);
-    }
-
-    File *FSGifFile = new File(GifFile);
-
-    if (FSGifFile) {
-        *pSize = FSGifFile->size();
-        return (void *)FSGifFile;
-    }
-    return NULL;
+    // The decoder invokes this synchronously inside open(). Keep the File wrapper
+    // in its owner instead of allocating/deleting another wrapper for each step.
+    if (!openingGif) return nullptr;
+    File &file = openingGif->gifFile;
+    if (GifFs != NULL) file = GifFs->open(fname);
+    else if (SD.exists(fname)) file = SD.open(fname);
+    else if (LittleFS.exists(fname)) file = LittleFS.open(fname);
+    if (!file) return nullptr;
+    *pSize = file.size();
+    return &file;
 }
 
 void Gif::closeFile(void *pHandle) {
     File *f = static_cast<File *>(pHandle);
-    if (f != NULL) { f->close(); }
-    delete f;
+    if (f != NULL) f->close();
 }
 
 int32_t Gif::readFile(GIFFILE *pFile, uint8_t *pBuf, int32_t iLen) {
@@ -1863,6 +1986,23 @@ int32_t Gif::seekFile(GIFFILE *pFile, int32_t iPosition) {
 }
 
 void Gif::GIFDraw(GIFDRAW *pDraw) {
+    if (gifCaptureTarget && gifCaptureTarget->pixels) {
+        ThemeFrame &frame = *gifCaptureTarget;
+        const int y = pDraw->iY + pDraw->y;
+        if (y >= 0 && y < frame.height) {
+            for (int x = 0; x < pDraw->iWidth; ++x) {
+                const int destX = pDraw->iX + x;
+                if (destX < 0 || destX >= frame.width) continue;
+                uint8_t color = pDraw->pPixels[x];
+                if (pDraw->ucHasTransparency && color == pDraw->ucTransparent) {
+                    if (pDraw->ucDisposalMethod != 2) continue;
+                    color = pDraw->ucBackground;
+                }
+                frame.pixels[y * frame.width + destX] = pDraw->pPalette[color];
+            }
+        }
+        if (gifCaptureOnly) return;
+    }
     uint8_t *s;
     uint16_t *d, *usPalette, usTemp[tftWidth];
     int x, y, iWidth;
@@ -1928,19 +2068,22 @@ void Gif::GIFDraw(GIFDRAW *pDraw) {
 } /* GIFDraw() */
 
 bool Gif::openGIF(FS *fs, const char *filename) {
-    if (fs != NULL) {
-        GifFs = fs;
-        if (!fs->exists(filename)) return false;
-    } else {
-        GifFs = NULL;
-    }
-
-    gif = new AnimatedGIF();
-    gif->begin(BIG_ENDIAN_PIXELS);
-    if (gif->open(filename, openFile, closeFile, readFile, seekFile, GIFDraw)) { return true; }
-
+    if (!gif || !filename) return false;
+    close();
+    GifFs = fs;
+    if (fs && !fs->exists(filename)) return false;
+    openingGif = this;
+    const bool success = gif->open(filename, openFile, closeFile, readFile, seekFile, GIFDraw);
+    openingGif = nullptr;
+    if (success) return true;
     log_e("GIF opening error: %d\n", gif->getLastError());
     return false;
+}
+
+bool Gif::openGIF(const uint8_t *data, size_t size) {
+    if (!gif || !data || !size || size > 128 * 1024) return false;
+    close();
+    return gif->open(const_cast<uint8_t *>(data), static_cast<int>(size), GIFDraw);
 }
 
 // Play a single frame
@@ -1949,15 +2092,206 @@ bool Gif::openGIF(FS *fs, const char *filename) {
 // 1 = good result and more frames exist
 // 0 = no more frames exist, a frame may or may not have been played: use getLastError() and look for
 // GIF_SUCCESS to know if a frame was played -1 = error
-int Gif::playFrame(int x, int y, bool bSync) {
+int Gif::playFrame(int x, int y, bool bSync, int *frameDelay) {
     if (gif == nullptr) return -1;
 
     gifPosition.x = x;
     gifPosition.y = y;
-    return gif->playFrame(bSync, nullptr, &gifPosition);
+    return gif->playFrame(bSync, frameDelay, &gifPosition);
 }
 
 int Gif::getLastError() { return gif->getLastError(); }
+
+static bool captureThemeFrame(Gif &gif, ThemeFrame &frame, bool captureOnly, int top, int &delay, int left = 0) {
+    gifCaptureTarget = &frame;
+    gifCaptureOnly = captureOnly;
+    int result = gif.playFrame(left, top, false, &delay);
+    if (result >= 0 && gif.getLastError() == GIF_EMPTY_FRAME) {
+        gif.reset();
+        result = gif.playFrame(left, top, false, &delay);
+    }
+    gifCaptureTarget = nullptr;
+    gifCaptureOnly = false;
+    delay = carousel_motion::frameDelay(delay);
+    return result >= 0 && gif.getLastError() == GIF_SUCCESS;
+}
+
+static bool prepareThemeBackdrop(FS &fs, int width, int height) {
+    const String &path = bruceConfig.theme.paths.carousel_background;
+    if (!carousel_motion::cardLayout(width, height, bruceConfig.theme.carousel_background) ||
+        bruceConfig.theme.label) return false;
+    if (themeBackdropDecoder && themeBackdropFrame.fs == &fs && themeBackdropFrame.path == path &&
+        themeBackdropFrame.width == width && themeBackdropFrame.height == height && themeComposedFrame.pixels)
+        return true;
+    themeBackdropDecoder.reset();
+    themeBackdropFrame.clear();
+    themeComposedFrame.clear();
+    std::unique_ptr<Gif> decoder(new (std::nothrow) Gif());
+    if (!decoder || !decoder->openGIF(&fs, path.c_str()) || decoder->getCanvasWidth() != width ||
+        decoder->getCanvasHeight() != height || !themeBackdropFrame.allocate(width, height) ||
+        !themeComposedFrame.allocate(width, height) ||
+        !captureThemeFrame(*decoder, themeBackdropFrame, true, 0, themeBackdropFrameDelay)) {
+        themeBackdropFrame.clear();
+        themeComposedFrame.clear();
+        return false;
+    }
+    themeBackdropFrame.path = path;
+    themeBackdropFrame.fs = &fs;
+    themeBackdropNextFrameAt = millis() + themeBackdropFrameDelay;
+    themeBackdropDecoder = std::move(decoder);
+    return true;
+}
+
+static bool advanceThemeBackdrop(uint32_t now) {
+    if (!themeBackdropDecoder || !carousel_motion::due(now, themeBackdropNextFrameAt)) return true;
+    if (!captureThemeFrame(*themeBackdropDecoder, themeBackdropFrame, true, 0, themeBackdropFrameDelay)) {
+        themeBackdropDecoder.reset();
+        return false;
+    }
+    themeBackdropNextFrameAt = now + themeBackdropFrameDelay;
+    return true;
+}
+
+static bool slideThemeCards(FS &fs, const String &next, int direction, uint32_t requestedAt) {
+    // The already-decoded adjacent card can move before opening/decoding the next
+    // GIF. This is a tiny preview, not a new cache or a restart of the rain clock.
+    const int width = themeSlideFrame.width, height = themeSlideFrame.height;
+    const int left = carousel_motion::viewportLeft(tftWidth, width);
+    const int top = 13 + (tftHeight - height) / 2;
+    const bool eager = hal_buttons_carousel_active();
+    uint32_t firstMotionMs = 0;
+    if (eager) {
+        carousel_motion::renderCards(themeComposedFrame.pixels, themeSlideFrame.pixels, themeSlideFrame.pixels,
+                                     themeBackdropFrame.pixels, direction, carousel_motion::firstMotionProgress, true);
+        tft.pushImage(left, top, width, height, themeComposedFrame.pixels);
+        firstMotionMs = millis() - requestedAt;
+    }
+    Gif *incomingGif = themeIncomingDecoder.get();
+    ThemeFrame &incoming = themeIncomingFrame;
+    if (!incomingGif || !incoming.pixels || !incomingGif->openGIF(&fs, next.c_str()) ||
+        incomingGif->getCanvasWidth() != width || incomingGif->getCanvasHeight() != height) return false;
+    memset(incoming.pixels, 0, static_cast<size_t>(width) * height * sizeof(uint16_t));
+    int incomingDelay = themeMenuFrameDelay;
+    if (!captureThemeFrame(*incomingGif, incoming, true, 0, incomingDelay)) return false;
+    const uint32_t preparedAt = millis(), preparationMs = preparedAt - requestedAt;
+    const uint32_t start = eager ? requestedAt : preparedAt;
+    uint32_t incomingNextAt = preparedAt + incomingDelay, incomingFrameNumber = 0;
+    bool firstFrame = true;
+    unsigned animatedFrames = 0;
+    for (;;) {
+        const uint32_t now = millis();
+        bool interrupted = hal_buttons_carousel_pending();
+        if (!firstFrame && !interrupted && carousel_motion::due(now, themeMenuNextFrameAt)) {
+            if (!captureThemeFrame(*themeMenuDecoder, themeSlideFrame, true, 0, themeMenuFrameDelay)) return false;
+            ++themeMenuFrameNumber;
+            themeMenuNextFrameAt = now + themeMenuFrameDelay;
+            interrupted = hal_buttons_carousel_pending();
+        }
+        if (!firstFrame && !interrupted && carousel_motion::due(now, incomingNextAt)) {
+            if (!captureThemeFrame(*incomingGif, incoming, true, 0, incomingDelay)) return false;
+            ++incomingFrameNumber;
+            ++animatedFrames;
+            incomingNextAt = now + incomingDelay;
+            interrupted = hal_buttons_carousel_pending();
+        }
+        if (!firstFrame && !interrupted && !advanceThemeBackdrop(now)) return false;
+        interrupted = interrupted || hal_buttons_carousel_pending();
+        const uint32_t elapsed = millis() - start;
+        // A newer target finishes this one neighbor immediately, not after 240ms.
+        const int amount = interrupted ? 1024 : max(carousel_motion::firstMotionProgress, carousel_motion::progress(elapsed));
+        carousel_motion::renderCards(themeComposedFrame.pixels, themeSlideFrame.pixels, incoming.pixels,
+                                     themeBackdropFrame.pixels, direction, amount, true);
+        tft.pushImage(left, top, width, height, themeComposedFrame.pixels);
+        if (firstFrame && !eager) firstMotionMs = millis() - requestedAt;
+        firstFrame = false;
+        if (interrupted || elapsed >= carousel_motion::durationMs) break;
+        vTaskDelay(1);
+    }
+    std::swap(themeSlideFrame.pixels, incoming.pixels);
+    themeSlideFrame.path = next;
+    themeSlideFrame.fs = &fs;
+    themeMenuDecoder.swap(themeIncomingDecoder);
+    themeMenuFrameNumber = incomingFrameNumber;
+    themeMenuFrameDelay = incomingDelay;
+    themeMenuNextFrameAt = incomingNextAt;
+    Serial.printf("[Carousel] fast %s prepare_ms=%lu first_motion_ms=%lu slide_ms=%lu fx_frames=%u step=87\n",
+                  direction > 0 ? "next" : "prev", static_cast<unsigned long>(preparationMs),
+                  static_cast<unsigned long>(firstMotionMs), static_cast<unsigned long>(millis() - start), animatedFrames);
+    return true;
+}
+
+bool slideThemeGif(FS &fs, const String &previous, const String &next, int direction) {
+    const uint32_t requestedAt = millis();
+    if (previous == next || direction == 0 || !previous.endsWith(".gif") || !next.endsWith(".gif")) return false;
+    direction = direction > 0 ? 1 : -1;
+    // A single bounded screen pair avoids relying on unreadable ST7789 display RAM.
+    if (!themeMenuDecoder || !themeSlideFrame.pixels || themeSlideFrame.path != previous || themeSlideFrame.fs != &fs) return false;
+    if (carousel_motion::cardLayout(themeSlideFrame.width, themeSlideFrame.height, bruceConfig.theme.carousel_background) &&
+        !bruceConfig.theme.label) {
+        // Reuse idle rain, including on a cold handoff; never scan/replay an entire GIF phase on a press.
+        if (!prepareThemeBackdrop(fs, themeSlideFrame.width, themeSlideFrame.height)) return false;
+        return slideThemeCards(fs, next, direction, requestedAt);
+    }
+    Gif *incomingGif = themeIncomingDecoder.get();
+    ThemeFrame &incoming = themeIncomingFrame;
+    if (!incomingGif || !incoming.pixels || !incomingGif->openGIF(&fs, next.c_str())) return false;
+    const int width = incomingGif->getCanvasWidth(), height = incomingGif->getCanvasHeight();
+    if (width != themeSlideFrame.width || height != themeSlideFrame.height ||
+        !carousel_motion::viewportFits(tftWidth, tftHeight, width, height) || bruceConfig.theme.label) return false;
+    memset(incoming.pixels, 0, static_cast<size_t>(width) * height * sizeof(uint16_t));
+    const int left = carousel_motion::viewportLeft(tftWidth, width);
+    const int top = 13 + (tftHeight - height) / 2;
+    int incomingDelay = themeMenuFrameDelay;
+    // One first frame is sufficient. getInfo() scans the file and phase catch-up can
+    // decode its whole loop before the first pixel moves, especially after a long idle.
+    if (!captureThemeFrame(*incomingGif, incoming, true, 0, incomingDelay)) return false;
+    uint32_t incomingFrameNumber = 0;
+    uint16_t row[320];
+    const uint32_t start = millis();
+    uint32_t incomingNextAt = carousel_motion::nextFrameAt(start, incomingDelay);
+    unsigned animatedFrames = 0;
+    bool firstFrame = true;
+    // Use the same byte-order setting as GIFDraw, which populated both buffers.
+    for (;;) {
+        const uint32_t now = millis();
+        bool interrupted = hal_buttons_carousel_pending();
+        if (!firstFrame && !interrupted && carousel_motion::due(now, themeMenuNextFrameAt)) {
+            if (!captureThemeFrame(*themeMenuDecoder, themeSlideFrame, true, 0, themeMenuFrameDelay)) return false;
+            ++themeMenuFrameNumber;
+            themeMenuNextFrameAt = carousel_motion::nextFrameAt(now, themeMenuFrameDelay);
+            interrupted = hal_buttons_carousel_pending();
+        }
+        if (!firstFrame && !interrupted && carousel_motion::due(now, incomingNextAt)) {
+            if (!captureThemeFrame(*incomingGif, incoming, true, 0, incomingDelay)) return false;
+            incomingNextAt = carousel_motion::nextFrameAt(now, incomingDelay);
+            ++incomingFrameNumber;
+            ++animatedFrames;
+        }
+        interrupted = interrupted || hal_buttons_carousel_pending();
+        const uint32_t elapsed = millis() - start;
+        const int offset = interrupted ? width : max(1, carousel_motion::offset(width, elapsed));
+        for (int y = 0; y < height; ++y) {
+            for (int x = 0; x < width; ++x) {
+                const auto source = carousel_motion::sample(x, width, offset, direction);
+                row[x] = (source.incoming ? incoming.pixels : themeSlideFrame.pixels)[y * width + source.x];
+            }
+            tft.pushImage(left, top + y, width, 1, row);
+        }
+        firstFrame = false;
+        if (interrupted || elapsed >= carousel_motion::durationMs) break;
+        vTaskDelay(1);
+    }
+    std::swap(themeSlideFrame.pixels, incoming.pixels);
+    themeSlideFrame.path = next;
+    themeSlideFrame.fs = &fs;
+    themeMenuDecoder.swap(themeIncomingDecoder);
+    themeMenuFrameNumber = incomingFrameNumber;
+    themeMenuFrameDelay = incomingDelay;
+    themeMenuNextFrameAt = incomingNextAt;
+    Serial.printf("[Carousel] slide %s %dx%d %lums rain_frames=%u step=%d\n", direction > 0 ? "next" : "prev", width, height,
+                  static_cast<unsigned long>(millis() - start), animatedFrames, width);
+    return true;
+}
 
 /*
  * playDurationMs:
@@ -1969,10 +2303,18 @@ int Gif::getLastError() { return gif->getLastError(); }
 bool showGif(
     FS *fs, const char *filename, int x, int y, bool center, int playDurationMs, bool resetButtonStatus
 ) {
-    if (!fs->exists(filename)) return false;
+    if (!fs) return false;
 
-    Gif gif;
-    bool success = gif.openGIF(fs, filename);
+    const bool menuRequest = playDurationMs == -1 && !resetButtonStatus && x == 0 &&
+                             bruceConfig.mainMenuStyle == MAIN_MENU_CAROUSEL;
+    const bool resume = menuRequest && themeMenuDecoder && themeSlideFrame.path == filename &&
+                        themeSlideFrame.fs == fs;
+    if (!resume && !fs->exists(filename)) return false;
+    std::unique_ptr<Gif> decoder = menuRequest && themeMenuDecoder ? std::move(themeMenuDecoder) :
+                                   std::unique_ptr<Gif>(new (std::nothrow) Gif());
+    if (!decoder) return false;
+    Gif &gif = *decoder;
+    bool success = resume || gif.openGIF(fs, filename);
     if (!success) { return false; }
 
     if (center) {
@@ -1980,17 +2322,93 @@ bool showGif(
         y = y + (tftHeight - gif.getCanvasHeight()) / 2;
     }
 
-    int result = 0;
-    long timeStart = millis();
+    // CYD-class targets without PSRAM stream the original centered GIF. Do not
+    // consume four 50KB RGB565 frames plus decoders on their small internal heap.
+    bool cacheFrame = menuRequest && psramFound() &&
+                      carousel_motion::viewportFits(tftWidth, tftHeight, gif.getCanvasWidth(), gif.getCanvasHeight());
+    if (cacheFrame && !resume) {
+        cacheFrame = themeSlideFrame.allocate(gif.getCanvasWidth(), gif.getCanvasHeight()) &&
+                     themeIncomingFrame.allocate(gif.getCanvasWidth(), gif.getCanvasHeight());
+        if (cacheFrame && !themeIncomingDecoder) themeIncomingDecoder.reset(new (std::nothrow) Gif());
+        cacheFrame = cacheFrame && themeIncomingDecoder && themeIncomingDecoder->gif;
+        if (cacheFrame) {
+            themeSlideFrame.path = filename;
+            themeSlideFrame.fs = fs;
+            themeMenuFrameNumber = 0;
+            themeMenuNextFrameAt = millis();
+        } else releaseThemeSlideFrame();
+    }
+
+    if (resume && (forceMenuOption >= 0 || hal_buttons_carousel_pending() || check(AnyKeyPress, resetButtonStatus))) {
+        themeMenuDecoder = std::move(decoder);
+        return true;
+    }
+    bool continuousBackdrop = cacheFrame && themeSlideFrame.pixels &&
+                              prepareThemeBackdrop(*fs, gif.getCanvasWidth(), gif.getCanvasHeight());
+
+    int result = 1;
+    uint32_t nextFrameAt = millis();
+    int frameDelay = 50;
+    bool frameDisplayed = resume;
+    const uint32_t timeStart = millis();
     do {
-        result = gif.playFrame(x, y);
+        // A latched press must not sit behind another menu + rain decode, or a
+        // synchronous GIF frame hold. Keep the initial paint for a cold menu.
+        const bool inputPending = frameDisplayed && ((menuRequest && (forceMenuOption >= 0 || hal_buttons_carousel_pending())) ||
+                                                      check(AnyKeyPress, resetButtonStatus));
+        const uint32_t now = millis();
+        if (inputPending) break;
+        if (playDurationMs > 0 && now - timeStart > static_cast<uint32_t>(playDurationMs)) break;
+        const uint32_t deadline = cacheFrame && themeSlideFrame.pixels ? themeMenuNextFrameAt : nextFrameAt;
+        if (!carousel_motion::frameReady(now, deadline, inputPending)) {
+            vTaskDelay(1);
+            continue;
+        }
+        if (playDurationMs == 0 && result == 0) break; // retain the final frame's hold, but allow input
+
+        if (cacheFrame && themeSlideFrame.pixels) {
+            if (!captureThemeFrame(gif, themeSlideFrame, continuousBackdrop, y, themeMenuFrameDelay, x)) {
+                result = -1;
+            } else {
+                result = 1;
+                if (frameDisplayed) ++themeMenuFrameNumber;
+                themeMenuNextFrameAt = carousel_motion::nextFrameAt(now, themeMenuFrameDelay);
+                if (continuousBackdrop) {
+                    if (frameDisplayed && (forceMenuOption >= 0 || hal_buttons_carousel_pending() || check(AnyKeyPress, resetButtonStatus))) break;
+                    continuousBackdrop = advanceThemeBackdrop(millis());
+                    if (frameDisplayed && (forceMenuOption >= 0 || hal_buttons_carousel_pending() || check(AnyKeyPress, resetButtonStatus))) break;
+                    if (continuousBackdrop) {
+                        carousel_motion::renderCards(themeComposedFrame.pixels, themeSlideFrame.pixels,
+                                                     themeSlideFrame.pixels, themeBackdropFrame.pixels, 1, 0, true);
+                        tft.pushImage(x, y, themeSlideFrame.width, themeSlideFrame.height, themeComposedFrame.pixels);
+                    } else {
+                        tft.pushImage(x, y, themeSlideFrame.width, themeSlideFrame.height, themeSlideFrame.pixels);
+                    }
+                }
+            }
+        } else {
+            // AnimatedGIF's bSync=true sleeps for the GIF's entire hold before
+            // returning. Pace here instead, polling input every scheduler tick.
+            result = gif.playFrame(x, y, false, &frameDelay);
+            // Some trailers report an empty frame before the decoder seeks back.
+            // Streaming menus (notably no-PSRAM CYD) must not spin on that trailer.
+            // Retry once only; malformed/empty loops stop instead of busy-looping.
+            if (result >= 0 && gif.getLastError() == GIF_EMPTY_FRAME && playDurationMs != 0) {
+                gif.reset();
+                result = gif.playFrame(x, y, false, &frameDelay);
+                if (result >= 0 && gif.getLastError() == GIF_EMPTY_FRAME) result = -1;
+            }
+            nextFrameAt = carousel_motion::nextFrameAt(now, frameDelay);
+        }
+        frameDisplayed = true;
         if (result == -1) log_e("GIF playFrame error: %d\n", gif.getLastError());
-
-        if (check(AnyKeyPress, resetButtonStatus)) break;
-
-        if (playDurationMs > 0 && (millis() - timeStart) > playDurationMs) break;
-        if (playDurationMs == 0 && result == 0) break;
+        if ((menuRequest && (forceMenuOption >= 0 || hal_buttons_carousel_pending())) || check(AnyKeyPress, resetButtonStatus)) break;
     } while (result >= 0);
+
+    if (cacheFrame) {
+        gifCaptureTarget = nullptr;
+        if (result >= 0) themeMenuDecoder = std::move(decoder);
+    }
 
     return true;
 }

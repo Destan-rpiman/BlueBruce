@@ -1,0 +1,11 @@
+{
+  "family": "Chakra Petch",
+  "style": "SemiBold",
+  "font_file": "ChakraPetch-SemiBold.ttf",
+  "sha256": "45264de3204ddbd5fb3e14a2402acd5c630d16650ae5fc221d2c52da46a6734b",
+  "license": "SIL Open Font License 1.1; see OFL.txt",
+  "source": "https://github.com/google/fonts/tree/main/ofl/chakrapetch",
+  "font_url": "https://raw.githubusercontent.com/google/fonts/main/ofl/chakrapetch/ChakraPetch-SemiBold.ttf",
+  "license_url": "https://raw.githubusercontent.com/google/fonts/main/ofl/chakrapetch/OFL.txt",
+  "rasterizer": "Pillow 13.0.0 / FreeType; 8x supersampling; 16 coverage levels; exact source text bounding rectangles"
+}

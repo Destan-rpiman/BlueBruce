@@ -1,0 +1,63 @@
+name: BlueBruce UNTESTED builds
+
+on:
+  push:
+    branches:
+      - main
+  pull_request:
+    branches:
+      - main
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  build:
+    if: ${{ github.repository != 'BruceDevices/firmware' }}
+    runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      max-parallel: 2
+      matrix:
+        env: [m5stack-sticks3, lilygo-t-embed, lilygo-t-embed-cc1101, CYD-2432S028]
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+        with:
+          submodules: recursive
+
+      - name: Setup Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.13"
+
+      - name: Install build deps (multilib)
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y --no-install-recommends gcc-multilib libc6-dev-i386
+
+      - name: Install PlatformIO Core
+        run: pip install platformio requests esptool intelhex
+
+      - name: Build UNTESTED firmware
+        run: |
+          pio run -e ${{ matrix.env }}
+          test -f ".pio/build/${{ matrix.env }}/firmware.bin"
+          test -f ".pio/build/${{ matrix.env }}/bootloader.bin"
+          test -f ".pio/build/${{ matrix.env }}/partitions.bin"
+
+      # Separate application/bootloader/partition images, not a merged flash-at-0 image.
+      - name: Upload UNTESTED build parts
+        uses: actions/upload-artifact@v4
+        with:
+          name: BlueBruce-${{ matrix.env }}-UNTESTED
+          path: |
+            .pio/build/${{ matrix.env }}/firmware.bin
+            .pio/build/${{ matrix.env }}/bootloader.bin
+            .pio/build/${{ matrix.env }}/partitions.bin
+          if-no-files-found: error

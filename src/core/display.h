@@ -23,6 +23,7 @@ extern uint8_t mainMenuGridColumns;
 // the grid without display.cpp depending on MainMenu's header. Returns true and writes newIndex
 // when (x, y) landed in the page zone (only meaningful when mainMenuGridColumns > 1).
 extern bool (*gridPageTapHandler)(int x, int y, int currentIndex, int &newIndex);
+extern bool (*carouselSlideHandler)(void *previous, void *next, int direction);
 
 void panelSleep(bool on);
 void turnOffDisplay();
@@ -55,14 +56,15 @@ public:
     ~Gif();
 
     bool openGIF(FS *fs, const char *filename);
+    bool openGIF(const uint8_t *data, size_t size);
 
-    int playFrame(int x = 0, int y = 0, bool bSync = true);
+    int playFrame(int x = 0, int y = 0, bool bSync = true, int *frameDelay = nullptr);
 
     int getInfo(GIFINFO *pInfo) { return gif->getInfo(pInfo); }
 
     void reset() { return gif->reset(); }
 
-    void close() { return gif->close(); }
+    void close();
 
     int getCanvasWidth() { return gif->getCanvasWidth(); }
 
@@ -74,7 +76,9 @@ public:
 
 private:
     static FS *GifFs;
+    static Gif *openingGif;
 
+    File gifFile;
     GifPosition gifPosition;
 
     static void *openFile(const char *fname, int32_t *pSize);
@@ -109,6 +113,8 @@ bool showGif(
     FS *fs, const char *filename, int x = 0, int y = 0, bool center = false, int playDurationMs = 0,
     bool clearButtonStatus = true
 );
+bool slideThemeGif(FS &fs, const String &previous, const String &next, int direction);
+void releaseThemeSlideFrame();
 #endif
 bool showJpeg(FS &fs, const String &filename, int x = 0, int y = 0, bool center = false);
 bool showJpeg(const uint8_t *data_array, size_t data_size, int x, int y, bool center = false);

@@ -1,5 +1,6 @@
 #include "BleKeyboard.h"
 #include "KeyboardLayout.h"
+#include "ble_turkish_q.h"
 
 #include "HIDTypes.h"
 #include "sdkconfig.h"
@@ -279,6 +280,18 @@ uint8_t USBPutChar(uint8_t c);
 // USB HID works, the host acts like the key remains pressed until we
 // call release(), releaseAll(), or otherwise clear the report and resend.
 size_t BleKeyboard::press(uint8_t k) {
+    if (_asciimap == KeyboardLayout_tr_TR && k < 0x80) {
+        const auto sequence = ble_turkish_q::lookup(k);
+        KeyReport next = _keyReport;
+        // press/release hold one key; dead-key sequences belong to write().
+        if (sequence.count != 1 || !ble_turkish_q::add(next, sequence.strokes[0])) {
+            setWriteError();
+            return 0;
+        }
+        _keyReport = next;
+        sendReport(&_keyReport);
+        return 1;
+    }
     uint8_t i;
     if (k >= 0xE0 && k < 0xE8) {
         // k is not to be changed
@@ -340,6 +353,20 @@ size_t BleKeyboard::press(const MediaKeyReport k) {
 // sends the report.  This tells the OS the key is no longer pressed and that
 // it shouldn't be repeated any more.
 size_t BleKeyboard::release(uint8_t k) {
+    if (_asciimap == KeyboardLayout_tr_TR && k < 0x80) {
+        const auto sequence = ble_turkish_q::lookup(k);
+        if (sequence.count != 1) {
+            setWriteError();
+            return 0;
+        }
+        const auto stroke = sequence.strokes[0];
+        _keyReport.modifiers &= ~stroke.modifiers;
+        for (uint8_t &usage : _keyReport.keys) {
+            if (usage == stroke.usage) usage = 0;
+        }
+        sendReport(&_keyReport);
+        return 1;
+    }
     uint8_t i;
     if (k >= 136) { // it's a non-printing key (not a modifier)
         k = k - 136;
@@ -395,6 +422,15 @@ void BleKeyboard::releaseAll(void) {
 }
 
 size_t BleKeyboard::write(uint8_t c) {
+    if (_asciimap == KeyboardLayout_tr_TR && c < 0x80) {
+        const bool ok = ble_turkish_q::tap(c, _keyReport, [this](KeyReport report) {
+            sendReport(&report);
+        });
+        if (!ok) setWriteError();
+        return ok ? 1 : 0;
+    }
+    // Explicit raw special keys (e.g. KEY_F2 == 0xC3) retain their old meaning.
+    // UTF-8 decoding is deliberately restricted to the buffer/text overload.
     uint8_t p = press(c); // Keydown
     release(c);           // Keyup
     return p;             // just return the result of press() since release() almost always returns 1
@@ -407,6 +443,13 @@ size_t BleKeyboard::write(const MediaKeyReport c) {
 }
 
 size_t BleKeyboard::write(const uint8_t *buffer, size_t size) {
+    if (_asciimap == KeyboardLayout_tr_TR) {
+        const auto result = ble_turkish_q::writeText(buffer, size, _keyReport, [this](KeyReport report) {
+            sendReport(&report);
+        });
+        if (!result.ok) setWriteError();
+        return result.consumed;
+    }
     size_t n = 0;
     while (size--) {
         if (*buffer != '\r') {

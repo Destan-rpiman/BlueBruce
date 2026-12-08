@@ -4,6 +4,15 @@
 #include <globals.h>
 
 MainMenu::MainMenu() {
+    carouselSlideHandler = [](void *previous, void *next, int direction) -> bool {
+#if !defined(LITE_VERSION)
+        auto *from = static_cast<MenuItemInterface *>(previous);
+        auto *to = static_cast<MenuItemInterface *>(next);
+        if (from && to && from->checkTheme() && to->checkTheme())
+            return slideThemeGif(*bruceConfig.themeFS(), from->themePath(), to->themePath(), direction);
+#endif
+        return false;
+    };
     _menuItems = {
         &wifiMenu,
         &bleMenu,
@@ -103,6 +112,9 @@ void MainMenu::begin(void) {
     }
 
     _currentIndex = loopOptions(options, MENU_TYPE_MAIN, "Main Menu", _currentIndex);
+#if !defined(LITE_VERSION)
+    releaseThemeSlideFrame();
+#endif
 };
 
 /*********************************************************************

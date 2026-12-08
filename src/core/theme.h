@@ -26,6 +26,7 @@ struct themeFiles {
     String boot_sound = "";
     String lora = "";
     String wire = "";
+    String carousel_background = "";
 };
 
 struct themeInfo {
@@ -53,6 +54,7 @@ struct themeInfo {
     bool boot_sound = false;
     bool lora = false;
     bool wire = false;
+    bool carousel_background = false;
     int gifDuration = 0;
 
     // Theme file paths, colors and border
@@ -73,6 +75,8 @@ public:
     void _setUiColor(uint16_t primary, uint16_t *secondary = nullptr, uint16_t *background = nullptr);
 
     bool openThemeFile(FS *fs, String filepath, bool overwriteConfigSettings);
+    // Prefer BlueMatrix on mounted SD, then LittleFS; false means built-in fallback.
+    bool loadDefaultTheme();
     bool validateImgFile(FS *fs, String filepath);
     const String& getThemeItemImg(const String& item) const {
         return item;

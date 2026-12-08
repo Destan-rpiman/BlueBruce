@@ -14,12 +14,23 @@ static volatile bool hal2PendingSel = false;
 static volatile bool hal2PendingPrev = false;
 static volatile bool hal2PendingEsc = false;
 
-static void hal2OnBtn1Click(void *, void *) { hal2PendingNext = true; }
-static void hal2OnBtn1Long(void *, void *) { hal2PendingSel = true; }
-static void hal2OnBtn1Double(void *, void *) { hal2PendingSel = true; }
-static void hal2OnBtn2Click(void *, void *) { hal2PendingPrev = true; }
-static void hal2OnBtn2Long(void *, void *) { hal2PendingEsc = true; }
-static void hal2OnBtn2Double(void *, void *) { hal2PendingEsc = true; }
+static DeviceButtons hal2Pins;
+static bool hal2Configured = false;
+static carousel_input::Buttons hal2Carousel;
+static volatile bool hal2BlockLegacy = false;
+static volatile bool hal2FastPolling = false;
+static volatile bool hal2CarouselActive = false;
+
+static void hal2OnBtn1Click(void *, void *) { if (!hal2BlockLegacy) hal2PendingNext = true; }
+static void hal2OnBtn1Long(void *, void *) { if (!hal2BlockLegacy) hal2PendingSel = true; }
+static void hal2OnBtn1Double(void *, void *) { if (!hal2BlockLegacy) hal2PendingSel = true; }
+static void hal2OnBtn2Click(void *, void *) { if (!hal2BlockLegacy) hal2PendingPrev = true; }
+static void hal2OnBtn2Long(void *, void *) { if (!hal2BlockLegacy) hal2PendingEsc = true; }
+static void hal2OnBtn2Double(void *, void *) { if (!hal2BlockLegacy) hal2PendingEsc = true; }
+
+static void hal2ClearPending() {
+    hal2PendingNext = hal2PendingPrev = hal2PendingSel = hal2PendingEsc = false;
+}
 #endif
 
 static void configurePin(int8_t pin, bool pullup) {
@@ -31,6 +42,86 @@ static void configurePin(int8_t pin, bool pullup) {
 static bool pressed(int8_t pin, bool activeHigh = false) {
     if (pin < 0) return false;
     return activeHigh ? digitalRead(pin) == HIGH : digitalRead(pin) == LOW;
+}
+
+bool hal_buttons_carousel_begin(int count, int index, uint32_t enabled) {
+#if defined(BUTTONS_IDF_COMPONENT) && defined(HAS_2_BUTTONS)
+    if (!hal2Configured) return false;
+    inputLock();
+    const bool active = hal2Carousel.begin(count, index, enabled, millis(),
+        pressed(hal2Pins.btn1, hal2Pins.activeHigh), pressed(hal2Pins.btn2, hal2Pins.activeHigh));
+    if (active) {
+        hal2BlockLegacy = hal2FastPolling = hal2CarouselActive = true;
+        hal2ClearPending();
+        NextPress = PrevPress = SelPress = EscPress = AnyKeyPress = false;
+    }
+    inputUnlock();
+    return active;
+#else
+    (void)count; (void)index; (void)enabled;
+    return false;
+#endif
+}
+
+void hal_buttons_carousel_end() {
+#if defined(BUTTONS_IDF_COMPONENT)
+    inputLock();
+    if (hal2Carousel.active()) {
+        hal2Carousel.end(millis(), pressed(hal2Pins.btn1, hal2Pins.activeHigh), pressed(hal2Pins.btn2, hal2Pins.activeHigh));
+        hal2CarouselActive = false;
+        hal2ClearPending();
+        NextPress = PrevPress = SelPress = EscPress = AnyKeyPress = false;
+    }
+    inputUnlock();
+#endif
+}
+
+bool hal_buttons_carousel_active() {
+#if defined(BUTTONS_IDF_COMPONENT)
+    return hal2CarouselActive;
+#else
+    return false;
+#endif
+}
+
+bool hal_buttons_carousel_sampling() {
+#if defined(BUTTONS_IDF_COMPONENT)
+    return hal2FastPolling;
+#else
+    return false;
+#endif
+}
+
+bool hal_buttons_carousel_pending() {
+#if defined(BUTTONS_IDF_COMPONENT)
+    inputLock();
+    const bool pending = hal2Carousel.active() && hal2Carousel.pending();
+    inputUnlock();
+    return pending;
+#else
+    return false;
+#endif
+}
+
+carousel_input::Event hal_buttons_carousel_take() {
+    carousel_input::Event event;
+#if defined(BUTTONS_IDF_COMPONENT)
+    inputLock();
+    if (hal2Carousel.active()) event = hal2Carousel.take();
+    if (event.action != carousel_input::Action::None && !SerialCmdPress) AnyKeyPress = false;
+    inputUnlock();
+#endif
+    return event;
+}
+
+void hal_buttons_carousel_sync(int index) {
+#if defined(BUTTONS_IDF_COMPONENT)
+    inputLock();
+    hal2Carousel.sync(index);
+    inputUnlock();
+#else
+    (void)index;
+#endif
 }
 
 void hal_buttons_init(const DeviceButtons &cfg, uint8_t count) {
@@ -48,16 +139,18 @@ void hal_buttons_init(const DeviceButtons &cfg, uint8_t count) {
 
 void hal_buttons_init_2(const DeviceButtons &cfg, uint16_t long_press_ms) {
 #if defined(BUTTONS_IDF_COMPONENT)
+    hal2Pins = cfg;
+    hal2Configured = true;
     button_config_t btn1Cfg = {
         .type = BUTTON_TYPE_GPIO,
         .long_press_time = long_press_ms,
-        .short_press_time = 120,
+        .short_press_time = carousel_input::doubleMs,
         .gpio_button_config = {.gpio_num = cfg.btn1, .active_level = 0},
     };
     button_config_t btn2Cfg = {
         .type = BUTTON_TYPE_GPIO,
         .long_press_time = long_press_ms,
-        .short_press_time = 120,
+        .short_press_time = carousel_input::doubleMs,
         .gpio_button_config = {.gpio_num = cfg.btn2, .active_level = 0},
     };
     hal2Btn1 = new Button(btn1Cfg);
@@ -77,25 +170,32 @@ void hal_buttons_init_2(const DeviceButtons &cfg, uint16_t long_press_ms) {
 
 void hal_buttons_poll_2() {
 #if defined(BUTTONS_IDF_COMPONENT)
-    static unsigned long tm = 0;
-    static bool btnPressed = false;
-    if (hal2PendingNext || hal2PendingPrev || hal2PendingSel || hal2PendingEsc) btnPressed = true;
-
-    if (millis() - tm > 200 || LongPress) {
-        if (btnPressed) {
-            btnPressed = false;
-            if (!wakeUpScreen()) AnyKeyPress = true;
-            else return;
-            NextPress = hal2PendingNext;
-            PrevPress = hal2PendingPrev;
-            SelPress = hal2PendingSel;
-            EscPress = hal2PendingEsc;
-            hal2PendingNext = false;
-            hal2PendingPrev = false;
-            hal2PendingSel = false;
-            hal2PendingEsc = false;
+    if (hal2FastPolling) {
+        const bool next = pressed(hal2Pins.btn1, hal2Pins.activeHigh);
+        const bool previous = pressed(hal2Pins.btn2, hal2Pins.activeHigh);
+        const uint32_t now = millis();
+        const int before = hal2Carousel.selected();
+        hal2Carousel.poll(now, next, previous);
+        hal2BlockLegacy = hal2Carousel.blocksLegacy();
+        hal2FastPolling = hal2Carousel.active() || hal2BlockLegacy;
+        if (hal2Carousel.active()) {
+            if (hal2Carousel.pending()) {
+                if (wakeUpScreen()) hal2Carousel.suppressUntilRelease(now, next, previous, before);
+                else AnyKeyPress = true;
+            }
+            return;
         }
+        if (hal2BlockLegacy) { hal2ClearPending(); return; }
     }
+    // Submenus retain the pinned driver's single/double/hold classification.
+    if (!hal2PendingNext && !hal2PendingPrev && !hal2PendingSel && !hal2PendingEsc) return;
+    if (!wakeUpScreen()) AnyKeyPress = true;
+    else { hal2ClearPending(); return; }
+    NextPress = hal2PendingNext;
+    PrevPress = hal2PendingPrev;
+    SelPress = hal2PendingSel;
+    EscPress = hal2PendingEsc;
+    hal2ClearPending();
 #endif
 }
 

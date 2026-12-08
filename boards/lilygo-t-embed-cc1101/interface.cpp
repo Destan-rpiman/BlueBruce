@@ -95,7 +95,9 @@ void _setup_gpio() {
 #else
     // lilygo-t-embed env (non-CC1101)
     bruceConfigPins.i2c_bus = {(gpio_num_t)44, (gpio_num_t)43};    // sda, scl (Grove)
-    bruceConfigPins.sys_i2c = {GPIO_NUM_NC, GPIO_NUM_NC};          // not defined on this variant
+    // Original T-Embed factory schematic: onboard ES7210 uses SDA18/SCL8.
+    // Keep the external 44/43 connector separate from this system bus.
+    bruceConfigPins.sys_i2c = {(gpio_num_t)18, (gpio_num_t)8};
     bruceConfigPins.uart_bus = {(gpio_num_t)44, (gpio_num_t)43};   // rx, tx
     bruceConfigPins.gps_bus = {(gpio_num_t)44, (gpio_num_t)43};    // rx, tx
     bruceConfigPins.badusb_bus = {(gpio_num_t)43, (gpio_num_t)44}; // rx, tx (BAD_RX/BAD_TX fell

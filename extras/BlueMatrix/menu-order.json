@@ -1,0 +1,101 @@
+{
+  "active_order": [
+    "wifi",
+    "ble",
+    "ir",
+    "files",
+    "interpreter",
+    "clock",
+    "others",
+    "config"
+  ],
+  "neighbors": {
+    "wifi": {
+      "left": "config",
+      "right": "ble"
+    },
+    "ble": {
+      "left": "wifi",
+      "right": "ir"
+    },
+    "ethernet": {
+      "left": "ir",
+      "right": "gps"
+    },
+    "rf": {
+      "left": "ble",
+      "right": "nrf"
+    },
+    "rfid": {
+      "left": "gps",
+      "right": "files"
+    },
+    "ir": {
+      "left": "ble",
+      "right": "files"
+    },
+    "fm": {
+      "left": "lora",
+      "right": "ir"
+    },
+    "files": {
+      "left": "ir",
+      "right": "interpreter"
+    },
+    "gps": {
+      "left": "ethernet",
+      "right": "rfid"
+    },
+    "nrf": {
+      "left": "rf",
+      "right": "lora"
+    },
+    "interpreter": {
+      "left": "files",
+      "right": "clock"
+    },
+    "lora": {
+      "left": "nrf",
+      "right": "fm"
+    },
+    "others": {
+      "left": "clock",
+      "right": "config"
+    },
+    "clock": {
+      "left": "interpreter",
+      "right": "others"
+    },
+    "connect": {
+      "left": "config",
+      "right": "wifi"
+    },
+    "config": {
+      "left": "others",
+      "right": "wifi"
+    },
+    "wire": {
+      "left": "others",
+      "right": "config"
+    }
+  },
+  "source": "Bruce main_menu.cpp and local bruce.conf disabledMenus",
+  "decorative_only": true,
+  "regenerating_required_if_enabled_menus_change": true,
+  "direction_aware_transition": true,
+  "labels_inside_card": true,
+  "settings_sliders_animated": true,
+  "outline_icons": true,
+  "font": "Chakra Petch SemiBold; supersampled outlines; original pixel label bounding boxes",
+  "font_sha256": "45264de3204ddbd5fb3e14a2402acd5c630d16650ae5fc221d2c52da46a6734b",
+  "animation_fps": 20,
+  "live_background_during_navigation": true,
+  "icon_motion": {
+    "others": "sequential blink",
+    "interpreter": "stroke reveal",
+    "files": "opening folder",
+    "ir": "outward signal",
+    "config": "moving sliders"
+  },
+  "original_bitmap_font_sha256": "f11beeaa06b8eb7605e9192636bbe6f9f810f7281aa24406f26109a7011e9ceb"
+}

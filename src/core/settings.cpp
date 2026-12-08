@@ -1455,7 +1455,7 @@ void setBadUSBBLEKeyboardLayoutMenu() {
         {"Slovenian",             [&]() { opt = 10; }},
         {"Spanish",               [&]() { opt = 11; }},
         {"Swedish",               [&]() { opt = 12; }},
-        {"Turkish",               [&]() { opt = 13; }},
+        {"Turkish Q (BLE)",       [&]() { opt = 13; }},
     };
     addOptionToMainMenu();
 
@@ -1829,9 +1829,11 @@ void setTheme() {
         {"Little FS", [&]() { fs = &LittleFS; }},
         {"Default",
          [&]() {
-             bruceConfig.removeTheme();
-             bruceConfig.themePath = "";
-             bruceConfig.theme.fs = 0;
+             if (bruceConfig.loadDefaultTheme()) {
+                 bruceConfig.saveFile();
+                 fs = nullptr;
+                 return;
+             }
              bruceConfig.secColor = DEFAULT_SECCOLOR;
              bruceConfig.bgColor = TFT_BLACK;
              bruceConfig.setUiColor(DEFAULT_PRICOLOR);

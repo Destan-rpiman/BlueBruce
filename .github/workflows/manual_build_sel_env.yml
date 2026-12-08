@@ -109,6 +109,7 @@ on:
 
 jobs:
   compile_selected:
+    if: ${{ github.repository == 'BruceDevices/firmware' }}
     name: Build ${{ github.event.inputs.environment }}
     runs-on: ubuntu-latest
     env:

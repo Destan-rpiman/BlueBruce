@@ -1,6 +1,7 @@
 #include "BleMenu.h"
 #include "core/display.h"
 #include "core/utils.h"
+#include "core/settings.h"
 #include "modules/badusb_ble/ducky_typer.h"
 #include "modules/ble/ble_common.h"
 #include "modules/ble/ble_ninebot.h"
@@ -32,6 +33,7 @@ void BleMenu::optionsMenu() {
                        }});
     options.push_back({"Bad BLE", [=]() { ducky_setup(hid_ble, true); }});
     options.push_back({"BLE Keyboard", [=]() { ducky_keyboard(hid_ble, true); }});
+    options.push_back({"Keyboard Layout", setBadUSBBLEKeyboardLayoutMenu});
 #endif
     options.push_back({"BLE Spam", [=]() { spamMenu(); }});
 

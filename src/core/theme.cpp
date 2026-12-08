@@ -17,26 +17,44 @@ FS *BruceTheme::themeFS(void) {
     else if (theme.fs == 2) return &SD;
     return &LittleFS; // always get back to safety
 }
+bool BruceTheme::loadDefaultTheme() {
+    const char *defaultThemePath = "/BlueMatrix/BlueMatrix.json";
+    if (sdcardMounted && openThemeFile(&SD, defaultThemePath, true)) return true;
+    if (openThemeFile(&LittleFS, defaultThemePath, true)) return true;
+
+    removeTheme();
+    themePath = "";
+    return false;
+}
+
 bool BruceTheme::openThemeFile(FS *fs, String filepath, bool overwriteConfigSettings) {
 
-    if (fs == nullptr) return true;
+    if (fs == nullptr || filepath.isEmpty()) return false;
     if (!fs->exists(filepath)) return false;
     File file;
     file = fs->open(filepath, FILE_READ);
     if (!file) {
         log_e("THEME: %s. Using default theme", "Theme file not found");
         removeTheme();
+        themePath = "";
         return false;
     }
 
-    // Deserialize the JSON document
+    // Close the file before handling errors or opening any theme assets.
     JsonDocument jsonDoc;
-    if (deserializeJson(jsonDoc, file)) {
+    auto error = deserializeJson(jsonDoc, file);
+    file.close();
+    JsonObject _th = jsonDoc.as<JsonObject>();
+    if (error || _th.isNull()) {
         displayError("5", true);
         log_e("THEME: %s. Using default theme", "Failed reading theme file");
         removeTheme();
+        themePath = "";
         return false;
     }
+
+    // Reset every optional flag/path before applying a valid replacement theme.
+    theme = themeInfo{};
     themePath = filepath;
     String baseThemePath = filepath.substring(0, filepath.lastIndexOf('/')) + "/";
 
@@ -59,10 +77,10 @@ bool BruceTheme::openThemeFile(FS *fs, String filepath, bool overwriteConfigSett
         {"boot_img",    &theme.boot_img,    theme.paths.boot_img   },
         {"boot_sound",  &theme.boot_sound,  theme.paths.boot_sound },
         {"lora",        &theme.lora,        theme.paths.lora       },
-        {"wire",        &theme.wire,        theme.paths.wire       }
+        {"wire",        &theme.wire,        theme.paths.wire       },
+        {"carousel_background", &theme.carousel_background, theme.paths.carousel_background}
     };
 
-    JsonObject _th = jsonDoc.as<JsonObject>();
     for (auto &entry : entries) {
         if (!_th[entry.key].isNull()) {
             String path = baseThemePath + _th[entry.key].as<String>();
@@ -76,8 +94,6 @@ bool BruceTheme::openThemeFile(FS *fs, String filepath, bool overwriteConfigSett
             }
         }
     }
-
-    file.close();
 
     if (!_th["border"].isNull()) { theme.border = _th["border"].as<int>(); }
     if (!_th["label"].isNull()) { theme.label = _th["label"].as<int>(); }

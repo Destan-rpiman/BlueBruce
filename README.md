@@ -1,3 +1,18 @@
+# BlueBruce
+
+Experimental [Bruce](https://github.com/BruceDevices/firmware) fork: BlueMatrix by default, smoothed fixed-size text/GIF labels, interruptible carousel and **BLE Turkish Q**.
+
+**T-Embed, T-Embed CC1101 and CYD-2432S028 ports are UNTESTED on hardware.** CYD needs SD for BlueMatrix and uses the no-PSRAM streaming fallback, not the full carousel slide. Other upstream boards are outside this release's checked scope.
+
+- [Setup, controls and Turkish Q](docs/bluebruce.md)
+- [Exact port variants, pinouts and hardware sources](docs/bluebruce-ports.md)
+- [Build and device-verification record](docs/bluebruce-validation.md)
+- [Experimental releases](https://github.com/Destan-rpiman/BlueBruce/releases)
+
+Public downloads never include personalized LittleFS backups, credentials or user scripts. Upstream licensing and attribution remain intact. The material below describes the upstream Bruce project; its official flasher is **not** a BlueBruce installer.
+
+---
+
 ![Bruce Main Menu](./media/pictures/bruce_banner.jpg)
 
 # :shark: Bruce

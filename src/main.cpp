@@ -11,6 +11,7 @@
 #include "esp_heap_caps.h"
 #include "esp_task_wdt.h"
 #include "esp_wifi.h"
+#include "hal/inputs/buttons.h"
 #include <functional>
 #include <string>
 #include <vector>
@@ -89,7 +90,9 @@ void __attribute__((weak)) taskInputHandler(void *parameter) {
         // and navigation gets stuck, the idea here is run the input detection
         // if AnyKeyPress is false, or rerun if it was not renewed within 75ms (arbitrary)
         // because AnyKeyPress will be true if didn´t passed through a check(bool var)
-        if (!AnyKeyPress || millis() - timer > 75) {
+        // Eager carousel sampling must see each down/release even while an event is
+        // latched or a frame is drawing. Its target mailbox survives this flag reset.
+        if (hal_buttons_carousel_sampling() || !AnyKeyPress || millis() - timer > 75) {
             // Held across the whole update so consumers never observe a half-written state
             inputLock();
             NextPress = false;
@@ -494,7 +497,7 @@ void setup() {
     tft.fillScreen(TFT_BLACK);
     // bruceConfig is not read yet.. just to show something on screen due to long boot time
     tft.setTextColor(TFT_PURPLE, TFT_BLACK);
-    tft.drawCentreString("Booting", tft.width() / 2, tft.height() / 2, 1);
+    tft.drawCentreString("Ready For Hacking?", tft.width() / 2, tft.height() / 2, 1);
     RAM_LOG("first-display-elem"); // first element drawn on screen
 
     _pre_storage_gpio();
@@ -546,7 +549,14 @@ void setup() {
     );
     _late_setup_gpio();
 #if !defined(USE_DUMMY_TFT)
-    bruceConfig.openThemeFile(bruceConfig.themeFS(), bruceConfig.themePath, false);
+    // Respect saved custom themes (including legacy M5BlueMatrix paths).
+    // Only a fresh/default selection or unavailable saved file uses BlueMatrix.
+    if (bruceConfig.themePath.isEmpty() || (bruceConfig.theme.fs == 2 && !sdcardMounted) ||
+        !bruceConfig.themeFS()->exists(bruceConfig.themePath)) {
+        bruceConfig.loadDefaultTheme();
+    } else {
+        bruceConfig.openThemeFile(bruceConfig.themeFS(), bruceConfig.themePath, false);
+    }
     if (!bruceConfig.instantBoot) {
         boot_screen_anim();
         startup_sound();
