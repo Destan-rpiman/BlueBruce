@@ -23,7 +23,7 @@ These are logic/file/source-contract checks, not physical BLE pairing, measured 
 
 The first local four-target attempt stopped before compilation because PlatformIO's SCons extra-script context omitted `__file__`. The hook now gets the project directory from the exported environment; a regression test reproduces that context. The failed attempt is retained in private local evidence, not presented as a successful build.
 
-The corrected four-target build is in progress at this source revision. Do not treat older local `.pio` files or an uncompleted CI run as verified release binaries. This record will be updated after the actual final build and upload evidence are available.
+The corrected four-target build is running separately under the local evidence directory and the GitHub workflow is queued for this commit. Until both produce final evidence, do not treat local `.pio` files or an uncompleted CI run as verified release binaries.
 
 ## LittleFS preparation
 
