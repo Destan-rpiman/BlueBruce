@@ -1,0 +1,60 @@
+name: BlueBruce web flasher
+
+on:
+  push:
+    branches: [main]
+    paths:
+      - "web/**"
+      - "tests/web_flasher.test.mjs"
+      - "tools/prepare_web_flasher.py"
+      - ".github/workflows/web-flasher.yml"
+  pull_request:
+    branches: [main]
+    paths:
+      - "web/**"
+      - "tests/web_flasher.test.mjs"
+      - "tools/prepare_web_flasher.py"
+      - ".github/workflows/web-flasher.yml"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: web-flasher-${{ github.ref }}
+  cancel-in-progress: false
+
+jobs:
+  validate:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "24"
+      - name: Check installer JavaScript
+        run: |
+          node --check web/flasher.js
+          node --check web/vendor/esptool-js-0.7.1.mjs
+      - name: Verify firmware, offsets, and flash safety checks
+        run: node --test tests/web_flasher.test.mjs
+
+  deploy:
+    needs: validate
+    if: github.ref == 'refs/heads/main' && github.event_name != 'pull_request'
+    runs-on: ubuntu-latest
+    permissions:
+      pages: write
+      id-token: write
+    environment:
+      name: github-pages
+      url: ${{ steps.deployment.outputs.page_url }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/configure-pages@v5
+      - uses: actions/upload-pages-artifact@v3
+        with:
+          path: web
+      - name: Deploy web flasher
+        id: deployment
+        uses: actions/deploy-pages@v4

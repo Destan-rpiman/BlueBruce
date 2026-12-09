@@ -1,0 +1,161 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+    <meta name="theme-color" content="#0b1110">
+    <meta name="description" content="Install BlueBruce firmware on an M5StickS3 over USB with Web Serial.">
+    <title>BlueBruce / Web Flasher</title>
+    <link rel="preconnect" href="https://fonts.googleapis.com">
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+    <link href="https://fonts.googleapis.com/css2?family=DM+Mono:wght@400;500&family=Space+Grotesk:wght@400;500;600;700&display=swap" rel="stylesheet">
+    <link rel="stylesheet" href="./styles.css">
+    <script type="module" src="./flasher.js"></script>
+  </head>
+  <body>
+    <div class="site-shell">
+      <header class="site-header">
+        <a class="brand" href="./" aria-label="BlueBruce home">
+          <span class="brand-mark" aria-hidden="true"><span></span></span>
+          <span class="brand-name">BlueBruce</span>
+        </a>
+        <div class="header-meta">
+          <span class="header-status"><span class="status-dot" aria-hidden="true"></span> Web flasher</span>
+          <span class="header-version">USB / 01</span>
+        </div>
+      </header>
+
+      <main>
+        <section class="hero" aria-labelledby="page-title">
+          <div class="hero-copy">
+            <p class="eyebrow"><span class="eyebrow-line" aria-hidden="true"></span> M5StickS3 / ESP32-S3</p>
+            <h1 id="page-title">Put BlueBruce<br><em>in motion.</em></h1>
+            <p class="hero-intro">A direct, browser-based installer for your M5StickS3. Connect over USB, then send the verified BlueBruce build in one clean pass.</p>
+            <div class="hero-notes" aria-label="Installer details">
+              <span>8 MB flash</span>
+              <span>SHA-256 checked</span>
+              <span>No app required</span>
+            </div>
+          </div>
+          <div class="hero-graphic">
+            <div class="orbit orbit-one" aria-hidden="true"></div>
+            <div class="orbit orbit-two" aria-hidden="true"></div>
+            <img class="device-photo" src="./assets/m5sticks3.png" alt="M5Stack StickS3 device">
+            <span class="graphic-label label-top" aria-hidden="true">USB / SERIAL</span>
+            <span class="graphic-label label-bottom" aria-hidden="true">READY TO SYNC</span>
+          </div>
+        </section>
+
+        <section class="workspace" aria-label="Firmware installer">
+          <div class="install-panel panel">
+            <div class="panel-heading">
+              <div>
+                <p class="section-kicker">01 / Device link</p>
+                <h2>Connect your stick</h2>
+              </div>
+              <span class="connection-icon" aria-hidden="true">↗</span>
+            </div>
+            <div class="device-state">
+              <div class="state-icon" aria-hidden="true"><span></span></div>
+              <div class="state-copy">
+                <span class="state-label">Device status</span>
+                <strong id="deviceStatus" data-state="idle" role="status" aria-live="polite">Checking browser support…</strong>
+                <span class="chip-label" id="chipName">No device connected</span>
+              </div>
+            </div>
+            <div class="action-row">
+              <button class="button button-secondary" id="connectButton" type="button">
+                <span class="button-icon" aria-hidden="true">⌁</span>
+                Connect device
+              </button>
+              <button class="button button-primary" id="flashButton" type="button" disabled>
+                Flash M5StickS3
+                <span class="button-arrow" aria-hidden="true">↗</span>
+              </button>
+            </div>
+            <button class="button button-quiet" id="disconnectButton" type="button" disabled>Reset &amp; disconnect</button>
+            <p class="microcopy">Flash requests the USB port automatically if no device is connected.</p>
+            <p class="download-help"><strong>Connection help:</strong> enter download mode on the M5StickS3, reconnect USB, then retry.</p>
+          </div>
+
+          <div class="package-panel panel">
+            <div class="panel-heading">
+              <div>
+                <p class="section-kicker">02 / Verified package</p>
+                <h2>Three files. One install.</h2>
+              </div>
+              <span class="package-badge">ESP32-S3</span>
+            </div>
+            <div class="firmware-list" aria-label="Firmware images and flash offsets">
+              <div class="firmware-row">
+                <span class="file-index">A</span>
+                <span class="file-details"><strong>bootloader.bin</strong><small>Boot sequence</small></span>
+                <span class="file-offset">0x0000</span>
+                <span class="file-check" data-file-check="bootloader.bin" data-state="pending" aria-label="Pending verification">—</span>
+              </div>
+              <div class="firmware-row">
+                <span class="file-index">B</span>
+                <span class="file-details"><strong>partitions.bin</strong><small>Flash map</small></span>
+                <span class="file-offset">0x8000</span>
+                <span class="file-check" data-file-check="partitions.bin" data-state="pending" aria-label="Pending verification">—</span>
+              </div>
+              <div class="firmware-row">
+                <span class="file-index">C</span>
+                <span class="file-details"><strong>firmware.bin</strong><small>BlueBruce application</small></span>
+                <span class="file-offset">0x10000</span>
+                <span class="file-check" data-file-check="firmware.bin" data-state="pending" aria-label="Pending verification">—</span>
+              </div>
+            </div>
+            <div class="package-footnote"><span class="checkmark" aria-hidden="true">✓</span> Files download and verify automatically on page load.</div>
+          </div>
+        </section>
+
+        <section class="warning" aria-label="Firmware replacement warning">
+          <span class="warning-symbol" aria-hidden="true">!</span>
+          <div>
+            <strong>This will replace the firmware on your device.</strong>
+            <p>Keep the USB cable connected until the flash finishes. Existing firmware and settings may be overwritten.</p>
+          </div>
+          <span class="warning-rule" aria-hidden="true"></span>
+        </section>
+
+        <section class="progress-panel panel" id="flashProgress" hidden aria-labelledby="progress-title">
+          <div class="progress-heading">
+            <div>
+              <p class="section-kicker">03 / Transfer</p>
+              <h2 id="progress-title">Writing to device</h2>
+            </div>
+            <span id="progressLabel" class="progress-label">Preparing…</span>
+          </div>
+          <div class="progress-track">
+            <progress id="progressBar" value="0" max="100" aria-label="Flash progress">0%</progress>
+          </div>
+        </section>
+
+        <section class="log-panel panel" aria-labelledby="log-title">
+          <div class="log-heading">
+            <div>
+              <p class="section-kicker">Activity</p>
+              <h2 id="log-title">Install log</h2>
+            </div>
+            <span class="live-indicator"><span aria-hidden="true"></span> Live</span>
+          </div>
+          <pre id="log" class="log-output" aria-live="polite">Waiting for firmware package verification…
+</pre>
+        </section>
+
+        <p class="browser-note"><span aria-hidden="true">◌</span> Use desktop Chrome or Edge over HTTPS (or localhost). Web Serial is not available in Safari or Firefox.</p>
+      </main>
+
+      <footer class="site-footer">
+        <span>BlueBruce / Open hardware, open signal</span>
+        <span>M5StickS3 • ESP32-S3</span>
+        <nav class="footer-links" aria-label="BlueBruce resources">
+          <a href="https://github.com/Destan-rpiman/BlueBruce" target="_blank" rel="noreferrer">Source ↗</a>
+          <a href="https://github.com/Destan-rpiman/BlueBruce/tree/main/docs" target="_blank" rel="noreferrer">Docs ↗</a>
+        </nav>
+      </footer>
+    </div>
+    <noscript><div class="noscript-message">JavaScript is required to use the USB flasher.</div></noscript>
+  </body>
+</html>

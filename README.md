@@ -4,6 +4,8 @@ Experimental [Bruce](https://github.com/BruceDevices/firmware) fork: BlueMatrix 
 
 **T-Embed, T-Embed CC1101 and CYD-2432S028 ports are UNTESTED on hardware.** CYD needs SD for BlueMatrix and uses the no-PSRAM streaming fallback, not the full carousel slide. Other upstream boards are outside this release's checked scope.
 
+- **[Web flasher for M5StickS3](https://Destan-rpiman.github.io/BlueBruce/)** — connect USB and click Flash in desktop Chrome or Edge.
+- [Web flasher instructions and firmware updates](docs/web-flasher.md)
 - [Setup, controls and Turkish Q](docs/bluebruce.md)
 - [Exact port variants, pinouts and hardware sources](docs/bluebruce-ports.md)
 - [Build and device-verification record](docs/bluebruce-validation.md)
