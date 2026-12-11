@@ -1,0 +1,177 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <meta name="theme-color" content="#07111f" />
+    <meta
+      name="description"
+      content="Flash BlueBruce onto an M5StickS3 ESP32-S3 directly from your browser."
+    />
+    <title>BlueBruce / Web Flasher</title>
+    <link rel="stylesheet" href="./style.css" />
+    <script type="module" src="./app.js"></script>
+  </head>
+  <body>
+    <div class="site-shell">
+      <header class="site-header">
+        <a class="brand" href="https://github.com/Destan-rpiman/BlueBruce" target="_blank" rel="noreferrer">
+          <span class="brand-mark" aria-hidden="true"><span></span><span></span><span></span></span>
+          <span>Blue<span>Bruce</span></span>
+        </a>
+        <a class="source-link" href="https://github.com/Destan-rpiman/BlueBruce" target="_blank" rel="noreferrer">
+          View source
+          <svg viewBox="0 0 16 16" aria-hidden="true"><path d="M4 12 12 4M6 4h6v6" /></svg>
+        </a>
+      </header>
+
+      <main>
+        <section class="hero" aria-labelledby="page-title">
+          <div class="hero-copy">
+            <p class="eyebrow"><span class="eyebrow-dot"></span> Browser flasher / ESP32-S3</p>
+            <h1 id="page-title">Put BlueBruce<br /><em>on your stick.</em></h1>
+            <p class="hero-intro">
+              Install the latest BlueBruce build on your M5StickS3 without a desktop tool.
+              Plug in, choose the port, and let the browser do the rest.
+            </p>
+            <div class="support-row" aria-label="Supported device details">
+              <span><strong>M5StickS3</strong> board</span>
+              <span class="support-divider" aria-hidden="true"></span>
+              <span><strong>ESP32-S3</strong> chip</span>
+              <span class="support-divider" aria-hidden="true"></span>
+              <span><strong>8 MB</strong> flash</span>
+            </div>
+          </div>
+
+          <div class="device-stage" aria-label="Illustration of an M5StickS3 device">
+            <div class="stage-glow"></div>
+            <div class="orbit orbit-one"></div>
+            <div class="orbit orbit-two"></div>
+            <svg class="device-illustration" viewBox="0 0 290 420" role="img" aria-labelledby="device-title device-desc">
+              <title id="device-title">M5StickS3</title>
+              <desc id="device-desc">A blue M5StickS3 device with a display and control buttons.</desc>
+              <defs>
+                <linearGradient id="deviceBody" x1="0" y1="0" x2="1" y2="1">
+                  <stop offset="0" stop-color="#1e80da" />
+                  <stop offset="0.52" stop-color="#1260b4" />
+                  <stop offset="1" stop-color="#083a7b" />
+                </linearGradient>
+                <linearGradient id="deviceEdge" x1="0" y1="0" x2="1" y2="0">
+                  <stop stop-color="#66ccff" />
+                  <stop offset="1" stop-color="#17509e" />
+                </linearGradient>
+                <linearGradient id="screen" x1="0" y1="0" x2="1" y2="1">
+                  <stop stop-color="#122c53" />
+                  <stop offset="1" stop-color="#071528" />
+                </linearGradient>
+                <filter id="deviceShadow" x="-30%" y="-20%" width="160%" height="150%">
+                  <feDropShadow dx="0" dy="18" stdDeviation="18" flood-color="#020817" flood-opacity=".65" />
+                </filter>
+              </defs>
+              <g transform="rotate(8 145 205)" filter="url(#deviceShadow)">
+                <rect x="64" y="23" width="162" height="374" rx="28" fill="#04152d" opacity=".55" />
+                <rect x="59" y="16" width="162" height="374" rx="28" fill="url(#deviceBody)" stroke="url(#deviceEdge)" stroke-width="3" />
+                <path d="M80 29h92c16 0 28 12 28 28v300c0 16-12 28-28 28h-92c-6 0-11-2-16-5 9-6 14-16 14-28V61c0-13-5-24-14-32 5 0 10 0 16 0Z" fill="#55bffc" opacity=".12" />
+                <rect x="78" y="66" width="124" height="158" rx="9" fill="#062044" stroke="#77d2ff" stroke-opacity=".36" />
+                <rect x="87" y="75" width="106" height="140" rx="4" fill="url(#screen)" />
+                <path d="M98 170c17-31 28-24 39-6 11 18 21-18 39-36" fill="none" stroke="#59d8ff" stroke-width="3" stroke-linecap="round" />
+                <path d="M98 187h54" stroke="#38a6e9" stroke-width="3" stroke-linecap="round" opacity=".8" />
+                <circle cx="105" cy="96" r="4" fill="#a6efff" />
+                <path d="M119 96h35" stroke="#83dfff" stroke-width="4" stroke-linecap="round" />
+                <path d="M103 116h26M103 129h46" stroke="#327ab9" stroke-width="3" stroke-linecap="round" />
+                <circle cx="140" cy="270" r="25" fill="#0a3975" stroke="#65c9f7" stroke-opacity=".5" stroke-width="2" />
+                <circle cx="140" cy="270" r="8" fill="#6ddaff" opacity=".8" />
+                <circle cx="102" cy="323" r="13" fill="#0a3975" stroke="#65c9f7" stroke-opacity=".45" stroke-width="2" />
+                <circle cx="178" cy="323" r="13" fill="#0a3975" stroke="#65c9f7" stroke-opacity=".45" stroke-width="2" />
+                <path d="M99 323h6M102 320v6M175 323h6" stroke="#68d8ff" stroke-width="2" stroke-linecap="round" />
+                <circle cx="140" cy="363" r="5" fill="#8ce7ff" />
+                <path d="M115 42h50" stroke="#a0e9ff" stroke-width="2" stroke-linecap="round" opacity=".65" />
+              </g>
+            </svg>
+            <div class="device-caption"><span class="caption-line"></span><span>M5StickS3 / 8 MB</span></div>
+          </div>
+        </section>
+
+        <section class="flasher-grid" aria-label="BlueBruce installer">
+          <div class="instructions-panel">
+            <div class="section-kicker">01 / Connect</div>
+            <h2>Three small steps.</h2>
+            <ol class="steps-list">
+              <li>
+                <span class="step-number">01</span>
+                <div><strong>Use a data cable</strong><p>Connect your M5StickS3 over USB. Charge-only cables will not work.</p></div>
+              </li>
+              <li>
+                <span class="step-number">02</span>
+                <div><strong>Choose the serial port</strong><p>Click Flash, then select your board when Chrome or Edge asks.</p></div>
+              </li>
+              <li>
+                <span class="step-number">03</span>
+                <div><strong>Keep it connected</strong><p>Leave the USB cable in until the progress bar reaches 100%.</p></div>
+              </li>
+            </ol>
+            <p class="browser-note"><span class="browser-note-icon" aria-hidden="true">⌁</span> Works in desktop Chrome and Edge with Web Serial.</p>
+          </div>
+
+          <div class="flash-card">
+            <div class="card-topline">
+              <span class="live-indicator"><span></span> Ready to install</span>
+              <span class="version-pill" id="firmware-version">Loading…</span>
+            </div>
+            <div class="flash-card-heading">
+              <h2>BlueBruce firmware</h2>
+              <p id="status" role="status" aria-live="polite">Preparing firmware…</p>
+            </div>
+            <div class="firmware-meta" aria-label="Firmware information">
+              <div><span>Package size</span><strong id="firmware-size">—</strong></div>
+              <div><span>Target chip</span><strong id="chip-status">ESP32-S3</strong></div>
+              <div><span>Browser</span><strong id="browser-status">Checking…</strong></div>
+            </div>
+            <button id="flash-button" class="flash-button" type="button" disabled>
+              <span class="button-label">Loading firmware…</span>
+              <svg viewBox="0 0 20 20" aria-hidden="true"><path d="M4 10h11M11 6l4 4-4 4" /></svg>
+            </button>
+            <button id="retry-button" class="retry-button" type="button" hidden>Try loading again</button>
+            <div class="progress-wrap" aria-label="Flash progress">
+              <div class="progress-heading"><span>Install progress</span><span id="progress-label">0%</span></div>
+              <progress id="flash-progress" max="100" value="0">0%</progress>
+            </div>
+            <details class="log-details">
+              <summary>Flash log <span aria-hidden="true">+</span></summary>
+              <pre id="flash-log"></pre>
+            </details>
+          </div>
+        </section>
+
+        <section class="firmware-section" aria-labelledby="firmware-heading">
+          <div class="section-heading-row">
+            <div>
+              <div class="section-kicker">02 / Package</div>
+              <h2 id="firmware-heading">What gets written</h2>
+            </div>
+            <p>Only the required firmware ranges are updated.<br />Your device is not fully erased.</p>
+          </div>
+          <div class="firmware-table-wrap">
+            <table>
+              <caption class="sr-only">Firmware files and flash offsets</caption>
+              <thead><tr><th scope="col">File</th><th scope="col">Flash offset</th><th scope="col">Status</th></tr></thead>
+              <tbody id="firmware-files">
+                <tr><td><span class="file-icon">◆</span><span>bootloader.bin</span></td><td>0x0000</td><td><span class="file-state">Loading</span></td></tr>
+                <tr><td><span class="file-icon">◆</span><span>partitions.bin</span></td><td>0x8000</td><td><span class="file-state">Loading</span></td></tr>
+                <tr><td><span class="file-icon">◆</span><span>firmware.bin</span></td><td>0x10000</td><td><span class="file-state">Loading</span></td></tr>
+              </tbody>
+            </table>
+          </div>
+        </section>
+
+        <section class="help-strip" aria-label="Connection help">
+          <div class="help-icon" aria-hidden="true">?</div>
+          <div><strong>Port not showing up?</strong><span>Try another USB cable or close any serial monitor using the board.</span></div>
+          <a href="https://github.com/Destan-rpiman/BlueBruce" target="_blank" rel="noreferrer">Troubleshooting <span aria-hidden="true">↗</span></a>
+        </section>
+      </main>
+
+      <footer class="site-footer"><span>BlueBruce Web Flasher</span><span>Built for M5StickS3 · ESP32-S3</span></footer>
+    </div>
+  </body>
+</html>

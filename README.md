@@ -41,7 +41,17 @@ More custom devkit boards coming soon! Stay across our communities!
 
 ### The easiest way to install Bruce is using our official Web Flasher!
 
-### Check out: https://bruce.computer/flasher
+### Check out: [BlueBruce M5StickS3 Web Flasher](https://Destan-rpiman.github.io/BlueBruce/)
+
+The browser flasher targets the **M5StickS3 (ESP32-S3, 8 MB)** and writes the three PlatformIO images at their board offsets:
+
+- `bootloader.bin` → `0x0000`
+- `partitions.bin` → `0x8000`
+- `firmware.bin` → `0x10000`
+
+Use desktop Chrome or Edge with a USB data cable. The flasher does not erase the full device.
+
+The original Bruce flasher remains available at https://bruce.computer/flasher
 
 Alternatively, you can download the latest binary from releases or actions and flash locally using esptool.py
 
