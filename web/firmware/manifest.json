@@ -20,8 +20,8 @@
     {
       "name": "firmware.bin",
       "offset": 65536,
-      "size": 4791504,
-      "sha256": "db5960f444048ba5feebf9d2c7ac7a72547e459983a8679f26904796d5b586b2"
+      "size": 4749408,
+      "sha256": "1e3a813e40fb35c29842153a34030d94d3faee266c10c1560072f2efe6affa53"
     }
   ]
 }
